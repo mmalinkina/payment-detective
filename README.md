@@ -4,19 +4,33 @@ A customer pays €20, but the store still shows the order as unpaid. The paymen
 
 This Go and PostgreSQL demo lets you try two ways that can happen. The sender retries the same message once, and the page shows when the store actually saved the payment.
 
-## Run it
+## Run it locally
 
-You need Go 1.23 or later and PostgreSQL. If you use Postgres.app, start its server first. From this folder, run:
+The demo runs on your computer. The GitHub page contains the source code and this guide. Start the server before opening the order in your browser.
 
-```sh
-createdb -h 127.0.0.1 payment_detective
-export PAYMENT_DETECTIVE_DATABASE_URL="postgres://${USER}@127.0.0.1:5432/payment_detective?sslmode=disable"
-go run .
-```
+You need Go 1.23 or later and PostgreSQL. If you use Postgres.app, open it and start the PostgreSQL server. Then open a terminal in the `payment-detective` folder.
 
-Skip `createdb` if you already created the database. The example uses your Mac username as the PostgreSQL username and assumes a local server on port 5432. If yours uses a different username or port, change the connection URL.
+1. **Create an empty database.** Run this once. If `payment_detective` already exists, skip this step.
 
-Open [order #842](http://127.0.0.1:8080/orders/842). The app creates the tables and two sample orders on its first run. You can change the web port with `PAYMENT_DETECTIVE_PORT`.
+   ```sh
+   createdb -h 127.0.0.1 payment_detective
+   ```
+
+2. **Tell the app how to connect to PostgreSQL.** Run this in the terminal you will use to start the app. The example uses your Mac username as the PostgreSQL username and assumes PostgreSQL is listening on port `5432`. Adjust the URL if your local setup differs.
+
+   ```sh
+   export PAYMENT_DETECTIVE_DATABASE_URL="postgres://${USER}@127.0.0.1:5432/payment_detective?sslmode=disable"
+   ```
+
+3. **Start Payment Detective.** The app creates its tables and two sample orders on the first run.
+
+   ```sh
+   go run .
+   ```
+
+4. **Open the demo.** Keep the terminal running and paste `http://127.0.0.1:8080/orders/842` into your browser’s address bar. The address `127.0.0.1` points to your own computer, so the page is available only while the app is running there.
+
+If the page does not load, check the terminal for a startup error. Press **Ctrl+C** to stop the app. If port `8080` is in use, run `PAYMENT_DETECTIVE_PORT=8081 go run .` and open the same path on port `8081`.
 
 ## Try both cases
 
