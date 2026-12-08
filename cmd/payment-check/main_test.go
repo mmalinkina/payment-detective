@@ -1,0 +1,58 @@
+package main
+
+import (
+	"bytes"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+)
+
+func TestCheckDetectsDuplicateOrder(t *testing.T) {
+	for _, deduplicates := range []bool{true, false} {
+		t.Run(fmt.Sprint(deduplicates), func(t *testing.T) {
+			var mu sync.Mutex
+			count := 0
+			attempts := 0
+			api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				mu.Lock()
+				defer mu.Unlock()
+				if r.Method == http.MethodGet {
+					fmt.Fprintln(w, count)
+					return
+				}
+				attempts++
+				body, _ := io.ReadAll(r.Body)
+				if string(body) != `{"order":"842"}` || r.Header.Get("Idempotency-Key") != "order-842" {
+					t.Error("attempt did not preserve the body and idempotency key")
+				}
+				if !deduplicates || count == 0 {
+					count++
+				}
+				w.WriteHeader(http.StatusCreated)
+			}))
+			defer api.Close()
+
+			var output bytes.Buffer
+			err := run([]string{"-post", api.URL + "/orders", "-count", api.URL + "/orders/count",
+				"-key", "order-842"}, strings.NewReader(`{"order":"842"}`), &output)
+			if (err == nil) != deduplicates {
+				t.Fatalf("unexpected result: %v\n%s", err, output.String())
+			}
+			if !deduplicates && !strings.Contains(err.Error(), "found 2") {
+				t.Fatalf("unexpected failure: %v", err)
+			}
+			if !strings.Contains(output.String(), "response lost") || !strings.Contains(output.String(), "after retry") {
+				t.Fatalf("missing attempt history: %s", output.String())
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			if attempts != 2 {
+				t.Fatalf("got %d attempts, want 2", attempts)
+			}
+		})
+	}
+}
