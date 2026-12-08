@@ -306,3 +306,26 @@ func (transport localTransport) RoundTrip(request *http.Request) (*http.Response
 	defer request.Body.Close()
 	return transport(request)
 }
+
+func TestDemoReportsAppliedCount(t *testing.T) {
+	storage, err := openStore(testDatabase(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer storage.db.Close()
+
+	app := testApp(t, storage)
+	assertCount := func(want string) {
+		t.Helper()
+		response := httptest.NewRecorder()
+		app.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/orders/842/applied-count", nil))
+		if response.Code != http.StatusOK || strings.TrimSpace(response.Body.String()) != want {
+			t.Fatalf("count: got status %d and %q, want HTTP 200 and %q", response.Code, response.Body.String(), want)
+		}
+	}
+	assertCount("0")
+	if status := deliver(app, true); status != http.StatusSeeOther {
+		t.Fatalf("deliver payment: %d", status)
+	}
+	assertCount("1")
+}

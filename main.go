@@ -40,6 +40,7 @@ func newApp(client *http.Client, baseURL string, page *template.Template, store 
 		http.Redirect(w, r, "/orders/842", http.StatusSeeOther)
 	})
 	routes.HandleFunc("GET /orders/{id}", demo.show)
+	routes.HandleFunc("GET /orders/{id}/applied-count", demo.appliedCount)
 	routes.HandleFunc("POST /orders/new", demo.newOrder)
 	routes.HandleFunc("POST /orders/{id}/deliver", demo.deliver)
 	routes.HandleFunc("POST "+webhookPath, demo.receive)
@@ -60,6 +61,15 @@ func (d *paymentDemo) loadOrder(w http.ResponseWriter, r *http.Request) (order, 
 		serverError(w, err)
 	}
 	return o, err == nil
+}
+
+func (d *paymentDemo) appliedCount(w http.ResponseWriter, r *http.Request) {
+	o, ok := d.loadOrder(w, r)
+	if !ok {
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	fmt.Fprintln(w, o.Applied)
 }
 
 func (d *paymentDemo) show(w http.ResponseWriter, r *http.Request) {

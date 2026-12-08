@@ -77,3 +77,22 @@ go test -race -v ./...
 ```
 
 The tests cover both failures, a restart between attempts, simultaneous retries, and rejection of an event with the wrong amount. Each test uses a temporary PostgreSQL schema. The tests skip if you leave `PAYMENT_DETECTIVE_TEST_DATABASE_URL` unset.
+
+## Check retries from the command line
+
+`payment-check` sends a JSON POST to a local test service. It lets the first request finish, drops the response to the test client, then repeats the same request with the same `Idempotency-Key`. It checks that the operation created exactly one record and exits with a nonzero status if the check fails.
+
+Try it against the running demo before delivering a payment for order 842:
+
+```sh
+go run ./cmd/payment-check \
+  -post http://127.0.0.1:8080/webhooks/payment \
+  -count http://127.0.0.1:8080/orders/842/applied-count \
+  -key evt_842_confirmed <<'JSON'
+{"event_id":"evt_842_confirmed","payment_id":"pay_842","order_id":842,"amount_minor":2000,"currency":"EUR"}
+JSON
+```
+
+If order 842 is already paid, click **Run another demo** to create a fresh order. Replace all instances of 842 with the new order ID, including those in the event and payment IDs.
+
+For your own service, point `-post` at a test endpoint that applies the operation synchronously. Point `-count` at a read-only test endpoint that returns a JSON integer counting records **for that operation**. Use fresh test data for each run. The checker expects counts of 0 before delivery, 1 before retry, and 1 after retry. Both URLs must use HTTP on a loopback IP such as `127.0.0.1` or `[::1]`. The checker simulates the retry itself, so this scenario verifies the receiver's handling of the duplicate.
