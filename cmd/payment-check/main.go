@@ -89,7 +89,7 @@ func post(client *http.Client, target, key string, body []byte) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	req.GetBody = nil // The scenario owns retries.
+	req.GetBody = nil // Disable implicit retries by the HTTP transport.
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Idempotency-Key", key)
 	response, err := client.Do(req)
@@ -114,7 +114,7 @@ func loseFirstResponse(client *http.Client, target, key string, body []byte, out
 	first := make(chan delivery, 1)
 	server := &http.Server{
 		ReadHeaderTimeout: time.Second,
-		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		Handler: http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
 			status, err := post(client, target, key, body)
 			first <- delivery{status, err}
 			panic(http.ErrAbortHandler)
@@ -129,10 +129,13 @@ func loseFirstResponse(client *http.Client, target, key string, body []byte, out
 	}
 	// The relay needs enough time to observe the upstream client's own timeout.
 	relayClient := &http.Client{Transport: client.Transport, Timeout: client.Timeout + time.Second}
-	response, dropped := relayClient.Do(trigger)
-	if dropped == nil {
+	response, err := relayClient.Do(trigger)
+	if err == nil {
 		response.Body.Close()
-		return errors.New("expected the relay to close the first response")
+		return errors.New("relay returned a response instead of dropping it")
+	}
+	if !errors.Is(err, io.EOF) {
+		return fmt.Errorf("wait for dropped response: %w", err)
 	}
 	select {
 	case delivered := <-first:
@@ -145,7 +148,7 @@ func loseFirstResponse(client *http.Client, target, key string, body []byte, out
 		fmt.Fprintf(output, "Service: first delivery returned HTTP %d\nClient: first response lost\n", delivered.status)
 		return nil
 	default:
-		return fmt.Errorf("relay closed before confirming the first delivery: %w", dropped)
+		return errors.New("relay closed before confirming the first delivery")
 	}
 }
 

@@ -1,43 +1,21 @@
 # Payment Detective
 
-A customer pays €20, but the store still shows the order as unpaid. The payment provider sends the store a message about the payment. What should the provider do if the store never replies?
-
-This Go and PostgreSQL demo lets you try two ways that can happen. The sender retries the same message once, and the page shows when the store actually saved the payment.
+A Go and PostgreSQL demo of payment webhook retries. Drop the first payment
+message or the store’s reply, then see which attempt recorded the payment.
 
 ## Run it locally
 
-You need Go 1.23 or later, a running PostgreSQL server, and a PostgreSQL role that can create a database. On macOS, you can start the server from Postgres.app.
-
-If you do not have a local copy, clone the repository and open its directory.
+With Go 1.23 or later and PostgreSQL running on port 5432, run these commands
+from the repository root. Skip `createdb` if the database already exists.
 
 ```sh
-git clone https://github.com/mmalinkina/payment-detective.git
-cd payment-detective
+createdb -h 127.0.0.1 payment_detective
+export PAYMENT_DETECTIVE_DATABASE_URL="postgres://${USER}@127.0.0.1:5432/payment_detective?sslmode=disable"
+go run .
 ```
 
-Run the following commands from the project directory.
-
-1. **Create an empty database.** Run this once. If `payment_detective` already exists, skip this step.
-
-   ```sh
-   createdb -h 127.0.0.1 payment_detective
-   ```
-
-2. **Tell the app how to connect to PostgreSQL.** Run this in the terminal you will use to start the app. The example uses your Mac username as the PostgreSQL username and assumes PostgreSQL is listening on port `5432`. Change the username or port if your setup differs. The example uses an unencrypted connection to a local server.
-
-   ```sh
-   export PAYMENT_DETECTIVE_DATABASE_URL="postgres://${USER}@127.0.0.1:5432/payment_detective?sslmode=disable"
-   ```
-
-3. **Start Payment Detective.** The app creates its tables and sample orders on the first run. When it starts, the terminal prints `Payment Detective: http://127.0.0.1:8080`.
-
-   ```sh
-   go run .
-   ```
-
-4. **Open the demo.** Keep the terminal running and paste `http://127.0.0.1:8080/orders/842` into your browser’s address bar. The address `127.0.0.1` points to your own computer, so the page is available only while the app is running there.
-
-If the page does not load, check the terminal for a startup error. Press **Ctrl+C** to stop the app. If port `8080` is in use, run `PAYMENT_DETECTIVE_PORT=8081 go run .` and open `http://127.0.0.1:8081/orders/842`.
+Open [order 842](http://127.0.0.1:8080/orders/842). Set
+`PAYMENT_DETECTIVE_PORT=8081` if port 8080 is busy.
 
 ## Try both cases
 
@@ -66,21 +44,10 @@ The demo uses sample orders and binds to your computer. The sender and store run
 2. Stop and restart the app using the same database. Open that order in your browser.
 3. Click **Retry delivery**. Under **Delivery history**, confirm that **Notifications applied** is **1**.
 
-## Run the tests
-
-Use a separate PostgreSQL database for tests. Create it once.
-
-```sh
-createdb -h 127.0.0.1 payment_detective_test
-export PAYMENT_DETECTIVE_TEST_DATABASE_URL="postgres://${USER}@127.0.0.1:5432/payment_detective_test?sslmode=disable"
-go test -race -v ./...
-```
-
-The tests cover both failures, a restart between attempts, simultaneous retries, and rejection of an event with the wrong amount. Each test uses a temporary PostgreSQL schema. The tests skip if you leave `PAYMENT_DETECTIVE_TEST_DATABASE_URL` unset.
-
 ## Check retries from the command line
 
-`payment-check` sends a JSON POST to a local test service. It lets the first request finish, drops the response to the test client, then repeats the same request with the same `Idempotency-Key`. It checks that the operation created exactly one record and exits with a nonzero status if the check fails.
+`payment-check` drops the first POST response and retries with the same
+`Idempotency-Key`. It expects exactly one record before and after the retry.
 
 Try it against the running demo before delivering a payment for order 842:
 
@@ -93,6 +60,31 @@ go run ./cmd/payment-check \
 JSON
 ```
 
-If order 842 is already paid, click **Run another demo** to create a fresh order. Replace all instances of 842 with the new order ID, including those in the event and payment IDs.
+For a second run, create an unpaid demo order:
 
-For your own service, point `-post` at a test endpoint that applies the operation synchronously. Point `-count` at a read-only test endpoint that returns a JSON integer counting records **for that operation**. Use fresh test data for each run. The checker expects counts of 0 before delivery, 1 before retry, and 1 after retry. Both URLs must use HTTP on a loopback IP such as `127.0.0.1` or `[::1]`. The checker simulates the retry itself, so this scenario verifies the receiver's handling of the duplicate.
+```sh
+curl -fsS -D - -o /dev/null -X POST http://127.0.0.1:8080/orders/new
+```
+
+Use the order ID from the `Location` header in place of every `842` in the
+command above.
+
+For your own service, use fresh test data and two HTTP URLs on a loopback IP
+(`127.0.0.1` or `[::1]`):
+
+- `-post` must apply the operation before returning a successful response.
+- `-count` must return a JSON integer for the operation under test. The expected
+  counts are 0 before the first POST, 1 after it, and 1 after the retry.
+
+## Run the tests
+
+Use a separate PostgreSQL database for tests. Create it once.
+
+```sh
+createdb -h 127.0.0.1 payment_detective_test
+export PAYMENT_DETECTIVE_TEST_DATABASE_URL="postgres://${USER}@127.0.0.1:5432/payment_detective_test?sslmode=disable"
+go test -race -v ./...
+```
+
+The database tests use temporary schemas and skip when
+`PAYMENT_DETECTIVE_TEST_DATABASE_URL` is unset.
