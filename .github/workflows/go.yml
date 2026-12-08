@@ -1,0 +1,43 @@
+name: Go checks
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: payment_test
+          POSTGRES_PASSWORD: local_test_password
+          POSTGRES_DB: payment_detective_test
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U payment_test -d payment_detective_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - name: Run go vet
+        run: go vet ./...
+      - name: Test against PostgreSQL
+        run: go test -race -v -count=1 ./...
+        env:
+          PAYMENT_DETECTIVE_TEST_DATABASE_URL: postgres://payment_test:local_test_password@127.0.0.1:${{ job.services.postgres.ports[5432] }}/payment_detective_test?sslmode=disable
