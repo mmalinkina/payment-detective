@@ -3,6 +3,8 @@
 A Go and PostgreSQL demo of payment webhook retries. Drop the first payment
 message or the store’s reply, then see which attempt recorded the payment.
 
+![Payment Detective shows a lost reply and two delivery attempts with one payment recorded](docs/payment-retry.gif)
+
 ## Run it locally
 
 With Go 1.23 or later and PostgreSQL running on port 5432, run these commands
