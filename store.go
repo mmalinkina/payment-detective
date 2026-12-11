@@ -30,6 +30,15 @@ CREATE TABLE IF NOT EXISTS attempts (
  status TEXT NOT NULL,
  result TEXT NOT NULL
 );
+CREATE SEQUENCE IF NOT EXISTS comparison_ids;
+CREATE TABLE IF NOT EXISTS comparison_payments (
+ run_id BIGINT NOT NULL,
+ protected BOOLEAN NOT NULL,
+ delivery SMALLINT NOT NULL CHECK (delivery IN (1, 2)),
+ PRIMARY KEY (run_id, protected, delivery)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS comparison_payments_deduplicated
+ ON comparison_payments (run_id) WHERE protected;
 INSERT INTO orders (id, payment_id, event_id, amount_minor, currency)
 VALUES (842, 'pay_842', 'evt_842_confirmed', 2000, 'EUR'),
        (843, 'pay_843', 'evt_843_confirmed', 4550, 'EUR')

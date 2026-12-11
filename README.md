@@ -28,6 +28,14 @@ Choose a case under **What goes missing?** and click **Run recovery demo**.
 
 Open **Delivery history** to see the two attempts. **Notifications applied** should be **1** in either case. To compare, choose the other option under **Next demo** and click **Run another demo**. That opens a new €20 order. The previous order keeps its history.
 
+## Compare two handlers
+
+Open [Compare handlers](http://127.0.0.1:8080/compare), send a test payment
+and drop the reply, then retry. Both handlers start with one record. After
+the retry, the unprotected handler has two records and the protected one
+still has one. The comparison uses separate PostgreSQL test records and
+simulates the lost reply.
+
 ## Why the retry is safe
 
 Every payment message has an event ID. In [the store code](store.go), PostgreSQL saves that ID and marks the order paid in one transaction. If the message arrives again, the store finds the event ID and confirms receipt. The order stays paid, and the count stays at one. The database keeps the event ID across app restarts.

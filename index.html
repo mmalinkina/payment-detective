@@ -58,6 +58,7 @@
   <header>
     <strong>Payment Detective</strong>
     <nav aria-label="Demo orders">
+      <a href="/compare">Compare handlers</a>
       <a href="/orders/842"{{if eq .OrderID 842}} aria-current="page"{{end}}>#842</a>
       <a href="/orders/843"{{if eq .OrderID 843}} aria-current="page"{{end}}>#843</a>
     </nav>
@@ -147,4 +148,55 @@
     <option value="drop-message">The payment message</option>
   </select>
 </div>
+{{end}}
+
+{{define "comparison"}}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Compare retries | Payment Detective</title>
+  <style>
+    body { max-width: 760px; margin: 0 auto; padding: 28px 20px; color: #242424; background: #fff; font: 16px/1.5 system-ui, sans-serif; }
+    a { color: #184f98; }
+    h1 { font-size: 1.65rem; }
+    h2 { font-size: 1rem; margin-top: 0; }
+    .results { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 16px; margin: 24px 0; }
+    article { border: 1px solid #d5d5d5; border-radius: 6px; padding: 16px; }
+    .count { font-size: 1.5rem; font-weight: 700; margin: 8px 0; }
+    .duplicate { color: #99281d; }
+    .single { color: #17613c; }
+    button { min-height: 44px; padding: 6px 12px; font: inherit; cursor: pointer; }
+    :focus-visible { outline: 2px solid #184f98; outline-offset: 3px; }
+  </style>
+</head>
+<body>
+  <header><a href="/">Payment Detective</a></header>
+  <main>
+    <h1>One payment, two handlers</h1>
+    <p>Simulate a €20 payment whose reply gets lost. Then deliver the same event again to both handlers.</p>
+    {{if .ID}}
+    <p>Test event <code>{{.ID}}</code> · {{if eq .Naive 2}}Second delivery complete{{else}}First delivery saved · reply lost{{end}}</p>
+    <div class="results">
+      <article>
+        <h2>Without duplicate protection</h2>
+        <p class="count{{if eq .Naive 2}} duplicate{{end}}">{{.Naive}} payment {{if eq .Naive 1}}record{{else}}records{{end}}</p>
+        <p>{{if eq .Naive 2}}The second delivery created another record for the same payment.{{else}}The first delivery created a record.{{end}}</p>
+      </article>
+      <article>
+        <h2>With duplicate protection</h2>
+        <p class="count single">{{.Protected}} payment record</p>
+        <p>{{if eq .Naive 2}}The handler recognized the event ID and kept the original record.{{else}}The first delivery created a record.{{end}}</p>
+      </article>
+    </div>
+    {{end}}
+    {{if eq .Naive 1}}
+    <form method="post" action="/compare/{{.ID}}/retry"><button>Retry the same payment</button></form>
+    {{else}}
+    <form method="post" action="/compare"><button>{{if .ID}}Start a new comparison{{else}}Send payment and drop the reply{{end}}</button></form>
+    {{end}}
+  </main>
+</body>
+</html>
 {{end}}

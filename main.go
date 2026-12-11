@@ -39,6 +39,11 @@ func newApp(client *http.Client, baseURL string, page *template.Template, store 
 	routes.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/orders/842", http.StatusSeeOther)
 	})
+	routes.HandleFunc("GET /compare", demo.showComparison)
+	routes.HandleFunc("POST /compare", demo.startComparison)
+	routes.HandleFunc("GET /compare/{id}", demo.showComparison)
+	routes.HandleFunc("POST /compare/{id}/retry", demo.retryComparison)
+
 	routes.HandleFunc("GET /orders/{id}", demo.show)
 	routes.HandleFunc("GET /orders/{id}/applied-count", demo.appliedCount)
 	routes.HandleFunc("POST /orders/new", demo.newOrder)
