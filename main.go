@@ -133,7 +133,7 @@ func (d *paymentDemo) newOrder(w http.ResponseWriter, r *http.Request) {
 	if scenario == "" && r.PostForm.Get("run") == "1" {
 		scenario = dropResponse
 	}
-	if scenario != "" && scenario != dropMessage && scenario != dropResponse {
+	if scenario != "" && scenario != dropMessage && scenario != dropResponse && scenario != refundBeforeConfirmation {
 		http.Error(w, "Invalid scenario", http.StatusBadRequest)
 		return
 	}
@@ -145,7 +145,7 @@ func (d *paymentDemo) newOrder(w http.ResponseWriter, r *http.Request) {
 	if scenario != "" {
 		o, err := d.store.getOrder(r.Context(), id)
 		if err == nil {
-			err = d.runRecovery(r.Context(), o, scenario)
+			err = d.runScenario(r.Context(), o, scenario)
 		}
 		if err != nil {
 			serverError(w, err)
@@ -172,8 +172,8 @@ func (d *paymentDemo) deliver(w http.ResponseWriter, r *http.Request) {
 	}
 	var err error
 	switch {
-	case scenario == dropMessage || scenario == dropResponse:
-		err = d.runRecovery(r.Context(), o, scenario)
+	case scenario == dropMessage || scenario == dropResponse || scenario == refundBeforeConfirmation:
+		err = d.runScenario(r.Context(), o, scenario)
 	case scenario == "" && (fault == "" || fault == dropMessage || fault == dropResponse):
 		_, err = d.recordDelivery(r.Context(), o, fault)
 	default:
@@ -197,17 +197,9 @@ func (d *paymentDemo) runRecovery(ctx context.Context, o order, fault string) er
 }
 
 func (d *paymentDemo) recordDelivery(ctx context.Context, o order, fault string) (deliveryAttempt, error) {
-	body, err := json.Marshal(o.notification)
+	request, err := d.notificationRequest(ctx, o.notification, fault)
 	if err != nil {
 		return deliveryAttempt{}, err
-	}
-	request, err := http.NewRequestWithContext(ctx, http.MethodPost, d.webhookURL, bytes.NewReader(body))
-	if err != nil {
-		return deliveryAttempt{}, err
-	}
-	request.Header.Set("Content-Type", "application/json")
-	if fault != "" {
-		request.Header.Set(faultHeader, fault)
 	}
 	id, err := d.store.startAttempt(ctx, o.OrderID)
 	if err != nil {
@@ -218,6 +210,22 @@ func (d *paymentDemo) recordDelivery(ctx context.Context, o order, fault string)
 	recordCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
 	defer cancel()
 	return attempt, d.store.finishAttempt(recordCtx, id, attempt)
+}
+
+func (d *paymentDemo) notificationRequest(ctx context.Context, event notification, fault string) (*http.Request, error) {
+	body, err := json.Marshal(event)
+	if err != nil {
+		return nil, err
+	}
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, d.webhookURL, bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	request.Header.Set("Content-Type", "application/json")
+	if fault != "" {
+		request.Header.Set(faultHeader, fault)
+	}
+	return request, nil
 }
 
 func (d *paymentDemo) send(request *http.Request) deliveryAttempt {
@@ -253,7 +261,17 @@ func (d *paymentDemo) receive(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Invalid notification", http.StatusBadRequest)
 		return
 	}
-	applied, err := d.store.apply(r.Context(), event)
+	var applied bool
+	var err error
+	switch event.Type {
+	case "", "payment.confirmed":
+		applied, err = d.store.apply(r.Context(), event)
+	case paymentRefunded:
+		err = d.store.applyRefund(r.Context(), event)
+		applied = err == nil
+	default:
+		err = errInvalidEvent
+	}
 	switch {
 	case errors.Is(err, errInvalidEvent):
 		http.Error(w, "Event does not match the order", http.StatusUnprocessableEntity)

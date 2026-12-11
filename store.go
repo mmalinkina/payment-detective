@@ -20,6 +20,8 @@ CREATE TABLE IF NOT EXISTS orders (
  currency TEXT NOT NULL,
  paid BOOLEAN NOT NULL DEFAULT FALSE
 );
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS refunded BOOLEAN NOT NULL DEFAULT FALSE
+ CHECK (NOT refunded OR NOT paid);
 CREATE TABLE IF NOT EXISTS inbox (
  event_id TEXT PRIMARY KEY,
  order_id INTEGER NOT NULL UNIQUE REFERENCES orders(id)
@@ -48,6 +50,7 @@ ON CONFLICT (id) DO NOTHING;
 var errInvalidEvent = errors.New("event does not match the order")
 
 type notification struct {
+	Type        string `json:"type,omitempty"`
 	EventID     string `json:"event_id"`
 	PaymentID   string `json:"payment_id"`
 	OrderID     int    `json:"order_id"`
@@ -57,8 +60,9 @@ type notification struct {
 
 type order struct {
 	notification
-	Paid    bool
-	Applied int
+	Paid     bool
+	Refunded bool
+	Applied  int
 }
 
 type deliveryAttempt struct {
@@ -94,10 +98,10 @@ func (s *store) newDemoOrder(ctx context.Context) (int, error) {
 func (s *store) getOrder(ctx context.Context, id int) (order, error) {
 	var o order
 	err := s.db.QueryRowContext(ctx, `
-  SELECT id, payment_id, event_id, amount_minor, currency, paid,
+  SELECT id, payment_id, event_id, amount_minor, currency, paid, refunded,
     (SELECT COUNT(*) FROM inbox WHERE order_id = orders.id)
   FROM orders WHERE id = $1`, id).
-		Scan(&o.OrderID, &o.PaymentID, &o.EventID, &o.AmountMinor, &o.Currency, &o.Paid, &o.Applied)
+		Scan(&o.OrderID, &o.PaymentID, &o.EventID, &o.AmountMinor, &o.Currency, &o.Paid, &o.Refunded, &o.Applied)
 	return o, err
 }
 
@@ -140,13 +144,31 @@ func (s *store) applyPayment(ctx context.Context, event notification, beforeComm
 		}
 		return false, tx.Commit()
 	}
-	if _, err := tx.ExecContext(ctx, "UPDATE orders SET paid = TRUE WHERE id = $1", event.OrderID); err != nil {
+	if _, err := tx.ExecContext(ctx, "UPDATE orders SET paid = TRUE WHERE id = $1 AND NOT refunded", event.OrderID); err != nil {
 		return false, err
 	}
 	if beforeCommit != nil {
 		beforeCommit()
 	}
 	return true, tx.Commit()
+}
+
+func (s *store) applyRefund(ctx context.Context, event notification) error {
+	if event.EventID != refundEventID(event.OrderID) {
+		return errInvalidEvent
+	}
+	result, err := s.db.ExecContext(ctx, `
+		UPDATE orders SET paid = FALSE, refunded = TRUE
+		WHERE id = $1 AND payment_id = $2 AND amount_minor = $3 AND currency = $4`,
+		event.OrderID, event.PaymentID, event.AmountMinor, event.Currency)
+	if err != nil {
+		return err
+	}
+	matched, err := result.RowsAffected()
+	if err == nil && matched == 0 {
+		return errInvalidEvent
+	}
+	return err
 }
 
 func (s *store) startAttempt(ctx context.Context, orderID int) (int64, error) {

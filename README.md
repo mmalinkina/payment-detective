@@ -55,6 +55,19 @@ and click **Run recovery demo**.
 Open **Delivery history** to see both attempts. **Notifications applied** is **1**
 in either case. Use **Run another demo** to try the other case on a fresh order.
 
+## Deliver a refund before confirmation
+
+On [order 842](http://127.0.0.1:8080/orders/842), choose **Refund arrives
+before confirmation** and click **Run recovery demo**. The store receives
+two events for the same payment. It applies the full refund first and
+records the payment confirmation when it arrives. The order stays
+**refunded**.
+
+The confirmation updates only orders that have not been refunded. The
+database also prevents an order from being both paid and refunded. The
+integration test delivers both event orders and then sends a duplicate
+confirmation.
+
 ## Why the retry is safe
 
 Every payment message has an event ID. In [the store code](store.go), PostgreSQL saves that ID and marks the order paid in one transaction. If the message arrives again, the store finds the event ID and confirms receipt. The order stays paid, and the count stays at one. The database keeps the event ID across app restarts.

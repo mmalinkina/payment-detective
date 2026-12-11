@@ -71,7 +71,11 @@
       <p>{{.Amount}}</p>
     </div>
 
-    {{if .PaidBeforeRetry}}
+    {{if .Refunded}}
+    <h2>Order refunded</h2>
+    {{if .Applied}}<p>The payment confirmation was recorded. The order stays refunded.</p>{{end}}
+    <p>A payment confirmation cannot change a refunded order back to paid.</p>
+    {{else if .PaidBeforeRetry}}
     <h2>The store saved the payment before the retry</h2>
     <p>The sender missed the reply. When it tried again, the store already had the payment.</p>
     {{else if .PaidOnRetry}}
@@ -81,7 +85,7 @@
     <h2>{{if .Acknowledged}}Delivery confirmed{{else if .Attempts}}Delivery still unconfirmed{{else}}The customer has paid{{end}}</h2>
     {{end}}
     <dl>
-      <div><dt>Store</dt><dd>{{if .Paid}}Saved the payment{{else}}Waiting for the payment message{{end}}</dd></div>
+      <div><dt>Store</dt><dd>{{if .Refunded}}Refunded{{else if .Paid}}Saved the payment{{else}}Waiting for the payment message{{end}}</dd></div>
       <div><dt>Sender</dt><dd>{{if .Acknowledged}}Received the store’s reply{{else if .Attempts}}No reply confirming receipt{{else}}Has not sent the message yet{{end}}</dd></div>
     </dl>
 
@@ -94,6 +98,8 @@
         <li>The sender sent the payment message and got no reply.</li>
         {{else if eq .Status "HTTP 200"}}
         <li>The same message arrived again. The store confirmed it had already saved the payment.</li>
+        {{else if and $.Refunded (eq .Status "HTTP 204")}}
+        <li>The store acknowledged the payment confirmation.</li>
         {{else if eq .Status "HTTP 204"}}
         <li>The store saved the payment for the first time and confirmed receipt.</li>
         {{else}}
@@ -114,7 +120,7 @@
       <button>Retry delivery</button>
     </form>
     {{else}}
-    <p>Choose what goes missing. The sender retries once if it gets no reply.</p>
+    <p>Choose a delivery scenario to see how the store handles it.</p>
     <form method="post" action="/orders/{{.OrderID}}/deliver">
       {{template "scenario-picker" .}}
       <button>Run recovery demo</button>
@@ -123,13 +129,13 @@
 
     <details>
       <summary>Delivery history</summary>
-      <p>Event <code>{{.EventID}}</code> · Notifications applied: {{.Applied}}</p>
+      <p>Event <code>{{.EventID}}</code> · {{if .Refunded}}Confirmations recorded{{else}}Notifications applied{{end}}: {{.Applied}}</p>
       {{if .Attempts}}
       <table>
         <thead><tr><th scope="col">Response</th><th scope="col">Result</th></tr></thead>
         <tbody>
           {{range .Attempts}}
-          <tr><td><code>{{.Status}}</code></td><td>{{.Result}}</td></tr>
+          <tr><td><code>{{.Status}}</code></td><td>{{if and $.Refunded (eq .Status "HTTP 204")}}Confirmation acknowledged{{else}}{{.Result}}{{end}}</td></tr>
           {{end}}
         </tbody>
       </table>
@@ -143,10 +149,11 @@
 
 {{define "scenario-picker"}}
 <div class="scenario">
-  <label for="scenario">{{if .Acknowledged}}Next demo{{else}}What goes missing?{{end}}</label>
+  <label for="scenario">{{if .Acknowledged}}Next demo{{else}}Delivery scenario{{end}}</label>
   <select id="scenario" name="scenario">
-    <option value="drop-response">The store’s reply</option>
-    <option value="drop-message">The payment message</option>
+    <option value="drop-response">Lose the store’s reply</option>
+    <option value="drop-message">Lose the payment message</option>
+    <option value="refund-before-confirmation">Refund arrives before confirmation</option>
   </select>
 </div>
 {{end}}
