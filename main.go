@@ -43,7 +43,8 @@ func newApp(client *http.Client, baseURL string, page *template.Template, store 
 	routes.HandleFunc("POST /compare", demo.startComparison)
 	routes.HandleFunc("GET /compare/{id}", demo.showComparison)
 	routes.HandleFunc("POST /compare/{id}/retry", demo.retryComparison)
-
+	routes.HandleFunc("GET /crash", demo.showCrashExperiment)
+	routes.HandleFunc("POST /crash", demo.runCrashExperiment)
 	routes.HandleFunc("GET /orders/{id}", demo.show)
 	routes.HandleFunc("GET /orders/{id}/applied-count", demo.appliedCount)
 	routes.HandleFunc("POST /orders/new", demo.newOrder)
@@ -273,6 +274,14 @@ func serverError(w http.ResponseWriter, err error) {
 }
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "crash-worker" {
+		if err := runCrashWorker(os.Args[2:]); err != nil {
+			log.Print(err)
+			os.Exit(1)
+		}
+		return
+	}
+
 	page, err := template.ParseFiles("index.html")
 	if err != nil {
 		log.Fatalf("Could not load index.html: %v", err)

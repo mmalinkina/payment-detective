@@ -102,6 +102,10 @@ func (s *store) getOrder(ctx context.Context, id int) (order, error) {
 }
 
 func (s *store) apply(ctx context.Context, event notification) (bool, error) {
+	return s.applyPayment(ctx, event, nil)
+}
+
+func (s *store) applyPayment(ctx context.Context, event notification, beforeCommit func()) (bool, error) {
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
 	if err != nil {
 		return false, err
@@ -138,6 +142,9 @@ func (s *store) apply(ctx context.Context, event notification) (bool, error) {
 	}
 	if _, err := tx.ExecContext(ctx, "UPDATE orders SET paid = TRUE WHERE id = $1", event.OrderID); err != nil {
 		return false, err
+	}
+	if beforeCommit != nil {
+		beforeCommit()
 	}
 	return true, tx.Commit()
 }

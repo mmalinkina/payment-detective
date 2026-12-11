@@ -36,6 +36,14 @@ the retry, the unprotected handler has two records and the protected one
 still has one. The comparison uses separate PostgreSQL test records and
 simulates the lost reply.
 
+## Crash before and after commit
+
+Open [Crash experiment](http://127.0.0.1:8080/crash) and choose **Run both
+crash cases**. The app creates two test orders and runs a separate payment
+worker for each. One worker exits before PostgreSQL commits its transaction;
+the other exits right after commit. A fresh worker retries each payment.
+The page shows the records that survived the exit and what each retry did.
+
 ## Why the retry is safe
 
 Every payment message has an event ID. In [the store code](store.go), PostgreSQL saves that ID and marks the order paid in one transaction. If the message arrives again, the store finds the event ID and confirms receipt. The order stays paid, and the count stays at one. The database keeps the event ID across app restarts.
