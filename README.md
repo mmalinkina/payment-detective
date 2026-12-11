@@ -1,9 +1,14 @@
 # Payment Detective
 
-A Go and PostgreSQL demo of payment webhook retries. Drop the first payment
-message or the store’s reply, then see which attempt recorded the payment.
+A Go and PostgreSQL demo of payment webhook retries. See when a retry
+creates a duplicate and what survives a worker crash.
 
-![Payment Detective shows a lost reply and two delivery attempts with one payment recorded](docs/payment-retry.gif)
+![Payment Detective shows two records without duplicate protection and one with it, then compares retries after crashes before and after commit](docs/payment-retry.gif)
+
+The recording shows two experiments. **Compare handlers** sends the same event
+twice. The unprotected handler records it twice, while the protected handler
+records it once. **Crash experiment** shows what PostgreSQL keeps when a worker
+exits before or after `COMMIT`.
 
 ## Run it locally
 
@@ -16,33 +21,39 @@ export PAYMENT_DETECTIVE_DATABASE_URL="postgres://${USER}@127.0.0.1:5432/payment
 go run .
 ```
 
-Open [order 842](http://127.0.0.1:8080/orders/842). Set
-`PAYMENT_DETECTIVE_PORT=8081` if port 8080 is busy.
-
-## Try both cases
-
-Choose a case under **What goes missing?** and click **Run recovery demo**.
-
-- **The store’s reply.** The store saves the payment, but its reply never gets back to the sender. The page says **The store saved the payment before the retry**.
-- **The payment message.** The first attempt stops before the store processes the message. The page says **The store saved the payment on the retry**.
-
-Open **Delivery history** to see the two attempts. **Notifications applied** should be **1** in either case. To compare, choose the other option under **Next demo** and click **Run another demo**. That opens a new €20 order. The previous order keeps its history.
+The demo uses port 8080 by default. If that port is busy, start the app with
+`PAYMENT_DETECTIVE_PORT=8081 go run .` and use port 8081 in the links below.
 
 ## Compare two handlers
 
-Open [Compare handlers](http://127.0.0.1:8080/compare), send a test payment
-and drop the reply, then retry. Both handlers start with one record. After
-the retry, the unprotected handler has two records and the protected one
-still has one. The comparison uses separate PostgreSQL test records and
-simulates the lost reply.
+1. Open [Compare handlers](http://127.0.0.1:8080/compare).
+2. Click **Send payment and drop the reply**. Both handlers record the payment
+   once. The demo simulates the lost reply.
+3. Click **Retry the same payment**. The unprotected handler now has **2 records**.
+   The protected handler recognizes the event ID and still has **1 record**.
 
 ## Crash before and after commit
 
-Open [Crash experiment](http://127.0.0.1:8080/crash) and choose **Run both
-crash cases**. The app creates two test orders and runs a separate payment
-worker for each. One worker exits before PostgreSQL commits its transaction;
-the other exits right after commit. A fresh worker retries each payment.
-The page shows the records that survived the exit and what each retry did.
+Open [Crash experiment](http://127.0.0.1:8080/crash) and click **Run both crash
+cases**. The app creates two test orders and runs a separate payment worker for
+each. Each worker exits at the selected point. A fresh worker then retries the
+same payment.
+
+| When the worker exits | Records after exit | What the retry does | Records after retry |
+| --- | ---: | --- | ---: |
+| Before `COMMIT` | 0 | Records the payment | 1 |
+| After `COMMIT` | 1 | Finds the saved payment | 1 |
+
+## Try a lost payment message or reply
+
+Open [order 842](http://127.0.0.1:8080/orders/842). Choose what goes missing
+and click **Run recovery demo**.
+
+- If the reply is lost, the store already has the payment when the retry arrives.
+- If the payment message is lost, the retry is the first delivery the store sees.
+
+Open **Delivery history** to see both attempts. **Notifications applied** is **1**
+in either case. Use **Run another demo** to try the other case on a fresh order.
 
 ## Why the retry is safe
 
