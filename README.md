@@ -1,14 +1,17 @@
 # Payment Detective
 
 A Go and PostgreSQL demo of payment webhook retries. See when a retry
-creates a duplicate and what survives a worker crash.
+creates a duplicate, what survives a worker crash, and how the store handles
+a payment confirmation that arrives after a refund.
 
-![Payment Detective shows two records without duplicate protection and one with it, then compares retries after crashes before and after commit](docs/payment-retry.gif)
+![Payment Detective shows duplicate protection, recovery before and after commit, and an order that stays refunded after a late payment confirmation](docs/payment-retry.gif)
 
-The recording shows two experiments. **Compare handlers** sends the same event
-twice. The unprotected handler records it twice, while the protected handler
-records it once. **Crash experiment** shows what PostgreSQL keeps when a worker
-exits before or after `COMMIT`.
+- **Compare handlers** sends the same event twice. Without duplicate protection
+  the store records two payments. With protection it records one.
+- **Crash experiment** shows what PostgreSQL keeps when a worker exits before
+  or after `COMMIT`.
+- **Refund before confirmation** delivers the refund first. The store records
+  the late confirmation and the order stays **Refunded**.
 
 ## Run it locally
 
