@@ -49,31 +49,33 @@ same payment.
 
 ## Try a lost payment message or reply
 
-Open [order 842](http://127.0.0.1:8080/orders/842). Choose what goes missing
-and click **Run recovery demo**.
+Open [order 842](http://127.0.0.1:8080/orders/842). Select **Lose the store’s
+reply** or **Lose the payment message** under **Delivery scenario**, then click
+**Run recovery demo**. If the order has already been used, select the scenario
+under **Next demo** and click **Run another demo** to use a fresh order.
 
 - If the reply is lost, the store already has the payment when the retry arrives.
 - If the payment message is lost, the retry is the first delivery the store sees.
 
 Open **Delivery history** to see both attempts. **Notifications applied** is **1**
-in either case. Use **Run another demo** to try the other case on a fresh order.
+in either case.
 
 ## Deliver a refund before confirmation
 
-On [order 842](http://127.0.0.1:8080/orders/842), choose **Refund arrives
-before confirmation** and click **Run recovery demo**. The store receives
-two events for the same payment. It applies the full refund first and
-records the payment confirmation when it arrives. The order stays
-**refunded**.
+Select **Refund arrives before confirmation** on a fresh order and click
+**Run recovery demo**. If you have already run another scenario, select it
+under **Next demo** and click **Run another demo** instead.
+
+The store applies the full refund first and records the payment confirmation
+when it arrives. The order stays **Refunded**.
 
 The confirmation updates only orders that have not been refunded. The
 database also prevents an order from being both paid and refunded. The
-integration test delivers both event orders and then sends a duplicate
-confirmation.
+integration test checks both delivery orders and a duplicate confirmation.
 
 ## Why the retry is safe
 
-Every payment message has an event ID. In [the store code](store.go), PostgreSQL saves that ID and marks the order paid in one transaction. If the message arrives again, the store finds the event ID and confirms receipt. The order stays paid, and the count stays at one. The database keeps the event ID across app restarts.
+Every payment message has an event ID. In [the store code](store.go), PostgreSQL saves that ID and marks the order paid in one transaction if it has not been refunded. If the same message arrives again, the store confirms receipt using the saved event ID. The confirmation count stays at one. The database keeps the event ID across app restarts.
 
 The demo uses sample orders and binds to your computer. The sender and store run in the same Go app and talk to each other over HTTP. The automatic retry runs once during the demo request.
 
@@ -92,7 +94,7 @@ The demo uses sample orders and binds to your computer. The sender and store run
 ## Check retries from the command line
 
 `payment-check` drops the first POST response and retries with the same
-`Idempotency-Key`. It expects exactly one record before and after the retry.
+`Idempotency-Key`. It expects a record count of **0 before delivery**, **1 after the first request**, and **1 after the retry**.
 
 Try it against the running demo before delivering a payment for order 842:
 
