@@ -100,3 +100,16 @@ func TestCheckCountRequiresNonNegativeInteger(t *testing.T) {
 		})
 	}
 }
+
+func TestLocalURLSupportsIPv4AndIPv6(t *testing.T) {
+	for _, address := range []string{"http://127.0.0.1:8080/count", "http://[::1]:8080/count"} {
+		if !localURL(address) {
+			t.Errorf("rejected loopback URL %s", address)
+		}
+	}
+	for _, address := range []string{"http://localhost/count", "https://127.0.0.1/count", "http://127.0.0.1/count#fragment"} {
+		if localURL(address) {
+			t.Errorf("accepted unsupported URL %s", address)
+		}
+	}
+}
