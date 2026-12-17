@@ -56,3 +56,13 @@ func TestCheckDetectsDuplicateOrder(t *testing.T) {
 		})
 	}
 }
+
+func TestCheckRejectsInvalidInputBeforeSending(t *testing.T) {
+	args := []string{"-post", "http://127.0.0.1:1/orders", "-count", "http://127.0.0.1:1/count", "-key", "order-842"}
+	for _, body := range []string{"{", strings.Repeat(" ", 1<<20) + "0"} {
+		err := run(args, strings.NewReader(body), io.Discard)
+		if err == nil || !strings.Contains(err.Error(), "standard input must contain JSON") {
+			t.Fatalf("run returned %v, want input validation error", err)
+		}
+	}
+}
