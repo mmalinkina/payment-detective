@@ -81,3 +81,22 @@ func TestCheckRequiresFreshOrder(t *testing.T) {
 		t.Fatalf("run returned %v, want existing-order error", err)
 	}
 }
+
+func TestCheckCountRequiresNonNegativeInteger(t *testing.T) {
+	for name, body := range map[string]string{
+		"null": "null", "negative": "-1", "decimal": "1.5",
+		"trailing JSON": "1 2", "oversized": strings.Repeat(" ", 1024) + "0",
+	} {
+		t.Run(name, func(t *testing.T) {
+			api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				fmt.Fprint(w, body)
+			}))
+			defer api.Close()
+
+			err := expectCount(api.Client(), api.URL, 0, "before delivery", io.Discard)
+			if err == nil || !strings.Contains(err.Error(), "non-negative JSON integer") {
+				t.Fatalf("expectCount returned %v, want response validation error", err)
+			}
+		})
+	}
+}
