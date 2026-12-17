@@ -56,3 +56,60 @@ func TestCheckDetectsDuplicateOrder(t *testing.T) {
 		})
 	}
 }
+
+func TestCheckRejectsInvalidInputBeforeSending(t *testing.T) {
+	args := []string{"-post", "http://127.0.0.1:1/orders", "-count", "http://127.0.0.1:1/count", "-key", "order-842"}
+	for _, body := range []string{"{", strings.Repeat(" ", 1<<20) + "0"} {
+		err := run(args, strings.NewReader(body), io.Discard)
+		if err == nil || !strings.Contains(err.Error(), "standard input must contain JSON") {
+			t.Fatalf("run returned %v, want input validation error", err)
+		}
+	}
+}
+
+func TestCheckRequiresFreshOrder(t *testing.T) {
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			t.Errorf("sent %s for an order that already exists", r.Method)
+		}
+		fmt.Fprintln(w, 1)
+	}))
+	defer api.Close()
+
+	err := run([]string{"-post", api.URL, "-count", api.URL, "-key", "existing"}, strings.NewReader("{}"), io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "before delivery: found 1, expected 0") {
+		t.Fatalf("run returned %v, want existing-order error", err)
+	}
+}
+
+func TestCheckCountRequiresNonNegativeInteger(t *testing.T) {
+	for name, body := range map[string]string{
+		"null": "null", "negative": "-1", "decimal": "1.5",
+		"trailing JSON": "1 2", "oversized": strings.Repeat(" ", 1024) + "0",
+	} {
+		t.Run(name, func(t *testing.T) {
+			api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				fmt.Fprint(w, body)
+			}))
+			defer api.Close()
+
+			err := expectCount(api.Client(), api.URL, 0, "before delivery", io.Discard)
+			if err == nil || !strings.Contains(err.Error(), "non-negative JSON integer") {
+				t.Fatalf("expectCount returned %v, want response validation error", err)
+			}
+		})
+	}
+}
+
+func TestLocalURLSupportsIPv4AndIPv6(t *testing.T) {
+	for _, address := range []string{"http://127.0.0.1:8080/count", "http://[::1]:8080/count"} {
+		if !localURL(address) {
+			t.Errorf("rejected loopback URL %s", address)
+		}
+	}
+	for _, address := range []string{"http://localhost/count", "https://127.0.0.1/count", "http://127.0.0.1/count#fragment"} {
+		if localURL(address) {
+			t.Errorf("accepted unsupported URL %s", address)
+		}
+	}
+}

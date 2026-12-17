@@ -123,6 +123,10 @@ For your own service, use fresh test data and two HTTP URLs on a loopback IP
 - `-count` must return a JSON integer for the operation under test. The expected
   counts are 0 before the first POST, 1 after it, and 1 after the retry.
 
+If the checker reports a nonzero count before delivery, start with a fresh
+order and a new key. A failure before retry means it could not confirm the
+first write. A count of two after retry means the operation was applied twice.
+
 ## Run the tests
 
 Use a separate PostgreSQL database for tests. Create it once.
