@@ -66,3 +66,18 @@ func TestCheckRejectsInvalidInputBeforeSending(t *testing.T) {
 		}
 	}
 }
+
+func TestCheckRequiresFreshOrder(t *testing.T) {
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			t.Errorf("sent %s for an order that already exists", r.Method)
+		}
+		fmt.Fprintln(w, 1)
+	}))
+	defer api.Close()
+
+	err := run([]string{"-post", api.URL, "-count", api.URL, "-key", "existing"}, strings.NewReader("{}"), io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "before delivery: found 1, expected 0") {
+		t.Fatalf("run returned %v, want existing-order error", err)
+	}
+}
